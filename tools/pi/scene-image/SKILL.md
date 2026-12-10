@@ -187,7 +187,9 @@ what it is good at, how its prompts should be written and how long it takes, and
   keys in the order the notes give, as one shell argument in single quotes. "Writing the prompt" applies inside it:
   each subject is one element with its block as the `desc`, the setting goes in `background`, the medium and
   arrangement in `high_level_description`. The server refuses a caption that breaks the schema and says what is
-  wrong; fix that and render again.
+  wrong; fix that and render again. When its notes offer a magic prompt (`--magic-prompt`), the model can write the
+  caption itself from a plain prompt instead (a couple of minutes more); the notes say when to use it. The caption
+  it wrote is printed: keep it to re-render or adjust without expanding again.
 - Rendering with another model than the loaded one first loads it (a few seconds more).
 
 ## LoRAs

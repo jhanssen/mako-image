@@ -12,8 +12,10 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <format>
 #include <numbers>
+#include <random>
 #include <stdexcept>
 
 namespace mako::image {
@@ -294,6 +296,44 @@ void Ideogram::set_references(const Request& r)
                     }
         ref_grids_.emplace_back(gh, gw);
     }
+}
+
+std::string Ideogram::expand_prompt(const std::string& prompt, uint32_t width, uint32_t height, uint64_t seed)
+{
+    if (const auto i = prompt.find_first_not_of(" \t\r\n"); i != std::string::npos && prompt[i] == '{')
+        return prompt;
+    if (!magic_) {
+        const std::string lora = dir_ + "/magic_prompt_lora";
+        if (!std::filesystem::is_directory(lora))
+            throw std::runtime_error(std::format("{}: no magic_prompt_lora directory", dir_));
+        sampling_ = magic::read_sampling(lora + "/generation_config.json");
+        system_ = magic::read_system_prompts(lora + "/system_prompts.json");
+        text_encoder().load_head(lora + "/lm_head.safetensors");
+        const uint32_t n = text_encoder().load_adapter(lora);
+        log::info("magic prompt: {} matrices adapted", n);
+        magic_ = true;
+    }
+    // The longest response the release allows.
+    constexpr uint32_t kMaxNew = 4096;
+    auto call = [&](const std::string& system, const std::string& user) {
+        const auto ids = tok_->encode(magic::chat(system, user), true);
+        std::mt19937_64 rng(seed);
+        bool ended = false;
+        const auto out = text_encoder().generate(
+            ids, kMaxNew,
+            [&](std::span<const float> logits) {
+                const int32_t t = magic::sample_token(logits, sampling_, rng);
+                ended = std::ranges::contains(sampling_.eos, t);
+                return ended ? -1 : t;
+            },
+            true);
+        if (!ended)
+            throw std::runtime_error(std::format("magic prompt: the response ran past {} tokens", kMaxNew));
+        return tok_->decode(out, false);
+    };
+    const std::string ar = magic::aspect_ratio(width, height);
+    const std::string brief = magic::parse_brief(call(system_.brief, magic::user_turn(ar, prompt)));
+    return magic::parse_caption(call(system_.caption, magic::user_turn(ar, brief)));
 }
 
 std::vector<float> Ideogram::prompt_embeddings(const std::string& prompt)

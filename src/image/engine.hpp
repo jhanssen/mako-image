@@ -92,6 +92,8 @@ public:
     static bool checks_captions(const std::string& family) { return family == "Ideogram 4.6"; }
     // Whether a family restores an edit's unchanged pixels from its first reference (Request::snapback).
     static bool restores_edits(const std::string& family) { return family == "Ideogram 4.6"; }
+    // Whether a family expands a plain prompt into its caption (expand_prompt()).
+    static bool has_magic_prompt(const std::string& family) { return family == "Ideogram 4.6"; }
     // The largest image a family makes, in pixels.
     static uint64_t max_pixels(const std::string& family)
     {
@@ -222,6 +224,11 @@ public:
     // Whether a control adapter is loaded (Options::control).
     virtual bool has_control() const { return false; }
     const text::Tokenizer& tokenizer() const { return *tok_; }
+    // A plain prompt expanded into the caption the model reads, for an image of width x height, sampled from `seed`;
+    // a JSON prompt passes through. Throws for a family without one (has_magic_prompt()).
+    virtual std::string expand_prompt(const std::string& prompt, uint32_t width, uint32_t height, uint64_t seed);
+    // The text encoder (throws when it is not loaded).
+    models::QwenText& text_encoder();
 
 protected:
     // The control maps' latents for the next generation ([h * w][latent_width()] each, empty: none), and which of them

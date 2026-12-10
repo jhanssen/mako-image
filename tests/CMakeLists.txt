@@ -62,10 +62,11 @@ foreach(m dit pipeline edit steps)
     set_tests_properties(h3_image_pruned_${m} PROPERTIES LABELS image SKIP_RETURN_CODE 77)
 endforeach()
 
-# Ideogram 4.6 against the release's own code (MAKO_IDEOGRAM_REF, tools/dump_ideogram_ref.py).
+# Ideogram 4.6 against the release's own code (MAKO_IDEOGRAM_REF, tools/dump_ideogram_ref.py and
+# tools/dump_ideogram_magic_ref.py).
 add_executable(ideogram_ref_test ideogram_ref_test.cpp)
 target_link_libraries(ideogram_ref_test PRIVATE mako_imagegen mako_text glaze_headers)
-foreach(m tokens schedule text dit pipeline refs edit resize snapback size)
+foreach(m tokens schedule text dit pipeline refs edit resize snapback size magic)
     add_test(NAME ideogram_${m} COMMAND ideogram_ref_test "${MAKO_IDEOGRAM}" "${MAKO_IDEOGRAM_REF}" ${m})
     set_tests_properties(ideogram_${m} PROPERTIES LABELS image SKIP_RETURN_CODE 77)
 endforeach()
@@ -81,6 +82,11 @@ add_executable(caption_test caption_test.cpp)
 target_link_libraries(caption_test PRIVATE mako_imagegen glaze_headers)
 add_test(NAME ideogram_caption COMMAND caption_test "${CMAKE_CURRENT_SOURCE_DIR}/data/ideogram_captions.json")
 set_tests_properties(ideogram_caption PROPERTIES LABELS cpu)
+# Ideogram 4.6's magic prompt responses and sampling against the release's (tools/gen_magic_parse.py).
+add_executable(magic_test magic_test.cpp)
+target_link_libraries(magic_test PRIVATE mako_imagegen glaze_headers)
+add_test(NAME ideogram_magic_parse COMMAND magic_test "${CMAKE_CURRENT_SOURCE_DIR}/data/magic_parse.json")
+set_tests_properties(ideogram_magic_parse PROPERTIES LABELS cpu)
 
 # Pictures decoded with their transparency dropped, against PIL's RGB (tools/gen_rgb_decode.py).
 add_executable(decode_test decode_test.cpp)

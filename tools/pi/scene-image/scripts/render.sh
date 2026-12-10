@@ -3,7 +3,8 @@
 #   render.sh [--model NAME] [--lora NAME[:SCALE][:merge|:unmerged]]... [--no-loras] [--steps N] [--negative TEXT]
 #             [--guidance F] [--sampler NAME] [--skip-blocks LIST] [--seed N] [--image FILE [--strength F]]
 #             [--color-map FILE] [--depth-map FILE] [--color-end F] [--depth-end F] [--reference FILE]...
-#             [--min-area N] [--no-snapback] [--no-caption-check] [--upscale NAME[:SCALE]] WIDTHxHEIGHT|auto "prompt"
+#             [--min-area N] [--no-snapback] [--no-caption-check] [--magic-prompt] [--upscale NAME[:SCALE]]
+#             WIDTHxHEIGHT|auto "prompt"
 #   render.sh [options] --layout DRAFT     (MOSS-Image: a layout draft, see layout.py, as a file, - for standard input or
 #                                           the JSON itself; the size comes from the draft)
 # --model renders with that image model (default: the server's); --lora (repeatable) with these LoRAs in place of the
@@ -23,7 +24,9 @@
 # --min-area N the smallest canvas in pixels that model generates on (default the model's, 2048x2048; 0: the
 # size itself, faster and rougher). --no-snapback (Ideogram 4.6): an edit at its reference's size as generated,
 # without the pixels it did not change restored from the reference. --no-caption-check (Ideogram 4.6): a JSON prompt
-# that does not fit the caption schema is used as it is instead of refused. --upscale NAME
+# that does not fit the caption schema is used as it is instead of refused. --magic-prompt (Ideogram 4.6, without
+# --reference): the server expands a plain prompt into the JSON caption first (about two minutes more; a JSON prompt
+# is used as it is) and the caption is printed to standard error. --upscale NAME
 # runs the server's ESRGAN upscaler NAME on the image (scripts/upscalers.sh lists them), to SCALE times the size
 # (default: the upscaler's own, 4 for most; the server resamples down from its output for less).
 # MAKO_IMAGE_URL (mako_image_serve; default http://127.0.0.1:8082/v1), MAKO_IMAGE_API_KEY (when the server wants
@@ -35,7 +38,7 @@ usage() {
     echo "                 [--negative TEXT] [--guidance F] [--sampler NAME] [--skip-blocks LIST] [--seed N]" >&2
     echo "                 [--image FILE [--strength F]] [--color-map FILE] [--depth-map FILE]" >&2
     echo "                 [--color-end F] [--depth-end F] [--reference FILE]... [--min-area N]" >&2
-    echo "                 [--no-snapback] [--no-caption-check]" >&2
+    echo "                 [--no-snapback] [--no-caption-check] [--magic-prompt]" >&2
     echo "                 [--upscale NAME[:SCALE]] WIDTHxHEIGHT|auto \"prompt\"" >&2
     echo "       render.sh [options] --layout DRAFT.json|-|'{...}'" >&2
     exit 2
@@ -61,6 +64,7 @@ references=
 min_area=
 snapback=
 caption_check=
+magic_prompt=
 while [ $# -gt 0 ]; do
     case $1 in
     --lora)
@@ -157,6 +161,10 @@ while [ $# -gt 0 ]; do
         caption_check=0
         shift
         ;;
+    --magic-prompt)
+        magic_prompt=1
+        shift
+        ;;
     --no-loras)
         loras="
 "
@@ -191,7 +199,8 @@ trap 'rm -f "$tmp" "$req"' EXIT
 REQ=$req SIZE=$size PROMPT=$prompt LORAS=$loras STEPS=$steps MODEL=$model NEGATIVE=$negative GUIDANCE=$guidance \
     SAMPLER=$sampler SKIP=$skip SKIP_SET=$skip_set SEED=$seed IMAGE=$image STRENGTH=$strength \
     COLOR_MAP=$color_map DEPTH_MAP=$depth_map COLOR_END=$color_end DEPTH_END=$depth_end UPSCALE=$upscale \
-    REFERENCES=$references MIN_AREA=$min_area SNAPBACK=$snapback CAPTION_CHECK=$caption_check python3 -c '
+    REFERENCES=$references MIN_AREA=$min_area SNAPBACK=$snapback CAPTION_CHECK=$caption_check \
+    MAGIC_PROMPT=$magic_prompt python3 -c '
 import json, os, sys
 b = {"prompt": os.environ["PROMPT"], "size": os.environ["SIZE"], "n": 1, "response_format": "b64_json"}
 if os.environ["IMAGE"]:
@@ -226,6 +235,8 @@ if os.environ["SNAPBACK"]:
     b["snapback"] = False
 if os.environ["CAPTION_CHECK"]:
     b["caption_check"] = False
+if os.environ["MAGIC_PROMPT"]:
+    b["magic_prompt"] = True
 if os.environ["MIN_AREA"]:
     if not os.environ["MIN_AREA"].isdigit():
         sys.exit("--min-area takes a whole number of pixels")
@@ -288,6 +299,8 @@ except Exception:
 if os.environ["STATUS"] != "200" or "data" not in d:
     sys.exit(f"mako_image_serve: HTTP {os.environ['STATUS']}: {d.get('error', {}).get('message', d)}")
 png = base64.b64decode(d["data"][0]["b64_json"])
+if "revised_prompt" in d["data"][0]:
+    print("caption: " + d["data"][0]["revised_prompt"], file=sys.stderr)
 # Renders finishing in the same second each get a file of their own.
 for i in range(1, 1000):
     path = os.environ["BASE"] + (f"-{i}" if i > 1 else "") + ".png"

@@ -482,6 +482,16 @@ void ImageServer::Impl::images(const httplib::Request& req, httplib::Response& r
                                          "use it as it is): {}", model.name, all),
                         "invalid_request_error");
         }
+    bool magic_prompt = false;
+    if (body.contains("magic_prompt") && !body["magic_prompt"].is_null()) {
+        if (!body["magic_prompt"].is_boolean())
+            return fail(400, "magic_prompt must be true or false", "invalid_request_error");
+        if (!image::Engine::has_magic_prompt(model.family))
+            return fail(400, std::format("magic_prompt: {} has none", model.name), "invalid_request_error");
+        magic_prompt = body["magic_prompt"].get_boolean();
+        if (magic_prompt && !references.empty())
+            return fail(400, "magic_prompt: text to image only, not with references", "invalid_request_error");
+    }
     bool snapback = true;
     if (body.contains("snapback") && !body["snapback"].is_null()) {
         if (!body["snapback"].is_boolean())
@@ -620,12 +630,21 @@ void ImageServer::Impl::images(const httplib::Request& req, httplib::Response& r
             key += std::format("|{}:{}:{}", l.path, l.scale, !l.merge ? "" : *l.merge ? "merge" : "unmerged");
         auto engine = residency.acquire(key, "image model " + model.name, [&] { return load(model, loras); });
         std::random_device rd;
+        const uint64_t seed0 = seed ? *seed : (uint64_t(rd()) << 32) | rd();
+        std::string caption = prompt;
+        if (magic_prompt) {
+            const auto t = std::chrono::steady_clock::now();
+            caption = engine->expand_prompt(prompt, width, height, seed0);
+            log::info("{}: magic prompt in {:.1f} s", id,
+                      std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count());
+        }
+        const bool expanded = caption != prompt;
         for (uint32_t i = 0; i < n; ++i) {
             image::Engine::Request r;
-            r.prompt = prompt;
+            r.prompt = caption;
             r.width = width;
             r.height = height;
-            r.seed = seed ? *seed + i : (uint64_t(rd()) << 32) | rd();
+            r.seed = seed ? *seed + i : i ? (uint64_t(rd()) << 32) | rd() : seed0;
             r.steps = steps;
             r.terminal = model.terminal;
             r.negative = negative;
@@ -663,6 +682,8 @@ void ImageServer::Impl::images(const httplib::Request& req, httplib::Response& r
                           up->model.name, std::chrono::duration<double>(std::chrono::steady_clock::now() - t_up).count());
             }
             auto bytes = image::encode_png(image::to_rgba8(img), out_w, out_h, false, jpeg);
+            if (expanded)
+                prov.magic_prompt = prompt;
             if (!jpeg) {
                 prov.model = model.name;
                 for (const auto& l : loras)
@@ -671,7 +692,8 @@ void ImageServer::Impl::images(const httplib::Request& req, httplib::Response& r
             }
             log::info("{}: image {} of {} in {:.1f} s (seed {})", id, i + 1, n,
                       std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), r.seed);
-            data += std::format(R"({}{{"b64_json":"{}"}})", i ? "," : "", base64(bytes));
+            data += std::format(R"({}{{"b64_json":"{}"{}}})", i ? "," : "", base64(bytes),
+                                expanded ? R"(,"revised_prompt":)" + glz::write_json(caption).value_or("null") : "");
         }
     } catch (const std::exception& e) {
         log::error("{}: {}", id, e.what());

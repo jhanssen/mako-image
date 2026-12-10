@@ -24,6 +24,8 @@
 // --no-snapback: an Ideogram 4.6 edit at its first reference's size as generated (by default the pixels it did not
 // change are restored from the reference). --no-caption-check: an Ideogram 4.6 JSON prompt that does not fit the
 // caption schema is used as it is (by default it is refused).
+// --magic-prompt: a plain prompt expanded into Ideogram 4.6's JSON caption first, by its text encoder with the
+// release's LoRA (text to image; a JSON prompt is used as it is); --caption-only prints the caption and stops.
 // --min-area: the smallest canvas, in pixels, a model that generates larger than asked uses (MiniMax-H3-Image:
 // 4194304, 2048x2048; 0: the size asked for). --vae: another file of the VAE's weights.
 // --upscale: an ESRGAN upscaler (tools/esrgan_to_safetensors.py) run on each image afterwards, to SCALE times the
@@ -40,6 +42,7 @@
 #include <Foundation/Foundation.hpp>
 
 #include <chrono>
+#include <cstdio>
 #include <cmath>
 #include <filesystem>
 #include <format>
@@ -88,7 +91,7 @@ int main(int argc, char** argv)
     std::vector<std::string> references;
     std::optional<uint32_t> min_area;
     float upscale = 0;
-    bool rgb = false, snapback = true, caption_check = true;
+    bool rgb = false, snapback = true, caption_check = true, magic_prompt = false, caption_only = false;
     mako::app::Cli cli("mako_image", "<model dir> <prompt>", 2, 2);
     cli.option("-o", "FILE", "the PNG to write (default image.png)", out)
         .option("--width", "N", "pixels, a multiple of 32 (default 1024; Ideogram 4.6 edits: the first reference's)", width)
@@ -111,6 +114,9 @@ int main(int argc, char** argv)
         .flag("--caption-check", "refuse a JSON prompt that does not fit the caption schema (Ideogram 4.6; default on; "
                                  "off: warn and use it)",
               caption_check)
+        .flag("--magic-prompt", "expand a plain prompt into the JSON caption first (Ideogram 4.6, text to image)",
+              magic_prompt)
+        .flag("--caption-only", "with --magic-prompt: print the caption, make no image", caption_only)
         .option("--min-area", "N", "the smallest canvas in pixels (MiniMax-H3-Image; default the model's, 0 none)",
                 [&](const std::string& v) { min_area = mako::app::Cli::parse<uint32_t>(v); })
         .option("--negative", "TEXT", "what the image should not be (guidance: two passes a step)",
@@ -235,9 +241,27 @@ int main(int argc, char** argv)
             ref_rgba.push_back(at_reference ? mako::image::decode_image_rgb(b) : mako::image::decode_image(b, w, h));
             refs.push_back({w, h, ref_rgba.back()});
         }
+        std::string prompt = pos[1];
+        std::optional<std::string> expanded_from;
+        if (caption_only && !magic_prompt)
+            throw std::runtime_error("--caption-only needs --magic-prompt");
+        if (magic_prompt) {
+            if (!references.empty())
+                throw std::runtime_error("--magic-prompt: text to image only, not with --reference");
+            const auto t = Clock::now();
+            prompt = engine.expand_prompt(pos[1], width, height, seed);
+            if (prompt != pos[1])
+                expanded_from = pos[1];
+            mako::log::info("magic prompt in {:.1f} s", ms_since(t) / 1e3);
+            if (caption_only) {
+                std::printf("%s\n", prompt.c_str());
+                return 0;
+            }
+            mako::log::info("caption: {}", prompt);
+        }
         for (uint32_t n = 0; n < count; ++n) {
             mako::image::Engine::Request r;
-            r.prompt = pos[1];
+            r.prompt = prompt;
             r.width = width;
             r.height = height;
             r.steps = steps;
@@ -281,6 +305,7 @@ int main(int argc, char** argv)
             }
             mako::image::Provenance prov = engine.provenance(r);
             prov.model = std::filesystem::path(pos[0]).lexically_normal().filename().string();
+            prov.magic_prompt = expanded_from;
             for (const auto& l : loras)
                 prov.loras.push_back({std::filesystem::path(l.path).stem().string(), l.scale, l.merge});
             if (up)

@@ -52,6 +52,7 @@ struct Provenance {
     std::optional<std::pair<uint32_t, uint32_t>> canvas; // generated at this size, then resized
     uint32_t references = 0;                             // reference images in the sequence
     bool snapback = false; // an edit's unchanged pixels restored from its first reference
+    std::optional<std::string> magic_prompt; // the prompt the caption was expanded from
     // Upscaled afterwards: the model's name and the size's multiple.
     struct Upscale {
         std::string model;

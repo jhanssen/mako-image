@@ -1,6 +1,7 @@
 #pragma once
 
 #include "image/engine.hpp"
+#include "image/magic_prompt.hpp"
 
 #include <utility>
 
@@ -29,6 +30,9 @@ public:
     std::vector<float> sigmas(uint32_t steps, uint32_t tokens, std::optional<float> terminal) const override;
     // The references of the next generation, at their sizes on the reference grid (32 pixels), as latent rows.
     void set_references(const Request& r) override;
+    // Two calls of the text encoder with the release's LoRA (magic_prompt_lora/): the prompt into a brief, the brief
+    // into the caption. Text to image only.
+    std::string expand_prompt(const std::string& prompt, uint32_t width, uint32_t height, uint64_t seed) override;
     // An edit at its first reference's size (unless r.snapback is off).
     bool snaps_back(const Request& r) const override;
 
@@ -79,6 +83,9 @@ private:
     std::vector<float> ref_rows_;
     std::vector<std::pair<uint32_t, uint32_t>> ref_grids_;
     bool references_ = false; // prompt_embeddings() templates for references
+    bool magic_ = false;      // the magic prompt's head and adapter loaded
+    magic::Sampling sampling_;
+    magic::SystemPrompts system_;
     // The generation begun: the latent grid, text and reference rows.
     uint32_t gh_ = 0, gw_ = 0, S_ = 0, R_ = 0;
     // The levels sigmas() made last and their exact t, which step() takes for its level.

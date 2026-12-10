@@ -10,10 +10,13 @@
 //   edit      the transformer with the references in the sequence: the first steps' velocities
 //   resize    the bicubic resize against PIL's
 //   snapback  restoring an edit's unchanged pixels, against the reference's (OpenCV's blur, distance and colour)
+//   magic     the magic prompt's brief call (tools/dump_ideogram_magic_ref.py, its files in the same directory): the
+//             chat's token ids, and the logits before each of a greedy continuation's tokens, fed the reference's
 //   size      an edit with no size given, through the pipeline: its reference a 300x260 PNG with a transparent corner
 //             (decoded with the alpha dropped), generated on the grid, resized back and snapped back
 //   ideogram_ref_test <model dir> <reference dir> <mode>
 #include "image/ideogram.hpp"
+#include "image/magic_prompt.hpp"
 #include "image/png.hpp"
 #include "image/snapback.hpp"
 #include "mtl/context.hpp"
@@ -37,6 +40,7 @@ namespace {
 
 namespace fs = std::filesystem;
 using mako::image::Ideogram;
+namespace magic = mako::image::magic;
 
 int failures = 0;
 
@@ -205,7 +209,48 @@ int main(int argc, char** argv)
     mako::mtl::Context ctx;
     Ideogram engine(model.string(), ctx);
 
-    if (mode == "tokens") {
+    if (mode == "magic") {
+        if (!fs::exists(ref / "magic.json")) {
+            std::println("no magic.json in {}: skipped", ref.string());
+            return 77;
+        }
+        glz::generic mj;
+        if (glz::read_json(mj, read_file(ref / "magic.json"))) {
+            std::println(stderr, "bad magic.json");
+            return 1;
+        }
+        const std::string lora = (model / "magic_prompt_lora").string();
+        const auto sys = magic::read_system_prompts(lora + "/system_prompts.json");
+        const auto ids = engine.tokenizer().encode(magic::chat(sys.brief, mj["user"].get_string()), true);
+        check(ids == ids_of(mj["ids"]), std::format("the brief call's {} token ids", ids.size()));
+        auto& te = engine.text_encoder();
+        te.load_head(lora + "/lm_head.safetensors");
+        check(te.load_adapter(lora) == 252, "252 matrices adapted");
+        const auto want = ids_of(mj["tokens"]);
+        const auto logits = read_f32(ref / "magic_logits.f32");
+        const size_t vocab = size_t(mj["vocab"].get_number());
+        uint32_t step = 0, same_top = 0;
+        double worst = 0;
+        te.generate(ids, uint32_t(want.size()), [&](std::span<const float> got) -> int32_t {
+            const std::span<const float> w(logits.data() + step * vocab, vocab);
+            const Diff d = diff(got, w, vocab);
+            worst = std::max(worst, d.rel);
+            same_top += std::max_element(got.begin(), got.end()) - got.begin() ==
+                        std::max_element(w.begin(), w.end()) - w.begin();
+            return want[step++];
+        }, true);
+        check(step == want.size(), std::format("{} steps of {}", step, want.size()));
+        check(worst < 0.02, std::format("logits: worst rel error {:.2e} over {} tokens", worst, step));
+        check(same_top == step, std::format("the most likely token the reference's at {} of {}", same_top, step));
+        // Without the adapter the logits are the plain model's.
+        step = 0;
+        double plain = 1;
+        te.generate(std::span(ids).first(ids.size()), 1, [&](std::span<const float> got) -> int32_t {
+            plain = diff(got, std::span<const float>(logits.data(), vocab), vocab).rel;
+            return -1;
+        }, false);
+        check(plain > 0.05, std::format("without the adapter the first logits are off the reference's ({:.2e})", plain));
+    } else if (mode == "tokens") {
         for (const auto& c : m["token_cases"].get_array()) {
             const std::string text = c["text"].get_string();
             const auto got = engine.tokenizer().encode(text, true);

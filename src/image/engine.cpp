@@ -287,6 +287,18 @@ Engine::Engine(const Parts& parts, mtl::Context& ctx, const Options& opts)
 
 Engine::Engine(mtl::Context& ctx, const Options& opts) : models::ConvRuntime(ctx, opts.telemetry) {}
 
+std::string Engine::expand_prompt(const std::string&, uint32_t, uint32_t, uint64_t)
+{
+    throw std::runtime_error(std::format("{} has no magic prompt", name()));
+}
+
+models::QwenText& Engine::text_encoder()
+{
+    if (!text_)
+        throw std::logic_error("the text encoder is not loaded");
+    return *text_;
+}
+
 void Engine::load_text(const std::string& dir, const models::QwenText::Options& opts)
 {
     text_ = std::make_unique<models::QwenText>(dir, ctx_, tel_, opts);
