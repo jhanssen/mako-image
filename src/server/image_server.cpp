@@ -1,6 +1,7 @@
 #include "server/image_server.hpp"
 
 #include "http/access.hpp"
+#include "image/caption.hpp"
 #include "image/png.hpp"
 #include "log/log.hpp"
 
@@ -446,12 +447,49 @@ void ImageServer::Impl::images(const httplib::Request& req, httplib::Response& r
                     return fail(400, std::format("references[{}]: {}x{} is outside 32 pixels a side to 16 megapixels",
                                                  references.size(), w, h),
                                 "invalid_request_error");
-                ref_rgba.push_back(image::decode_image(*bytes, w, h));
+                ref_rgba.push_back(image::Engine::edits_at_reference_size(model.family) ? image::decode_image_rgb(*bytes)
+                                                                                         : image::decode_image(*bytes, w, h));
                 references.push_back({w, h, ref_rgba.back()});
             } catch (const std::exception& ex) {
                 return fail(400, std::format("references[{}]: {}", references.size(), ex.what()), "invalid_request_error");
             }
         }
+    }
+    // Without a size, an edit at its first reference's own (families that generate on their grid and resample).
+    if (!sized && !references.empty() && image::Engine::edits_at_reference_size(model.family)) {
+        width = references[0].width;
+        height = references[0].height;
+        sized = true;
+        if (uint64_t(width) * height > image::Engine::max_pixels(model.family))
+            return fail(400, std::format("references[0]: {}x{} is larger than {} makes ({} megapixels); give a size",
+                                         width, height, model.name, double(image::Engine::max_pixels(model.family)) / 1e6),
+                        "invalid_request_error");
+    }
+    bool caption_check = true;
+    if (body.contains("caption_check") && !body["caption_check"].is_null()) {
+        if (!body["caption_check"].is_boolean())
+            return fail(400, "caption_check must be true or false", "invalid_request_error");
+        if (!image::Engine::checks_captions(model.family))
+            return fail(400, std::format("caption_check: {} has no caption schema", model.name), "invalid_request_error");
+        caption_check = body["caption_check"].get_boolean();
+    }
+    if (caption_check && image::Engine::checks_captions(model.family))
+        if (const auto issues = image::verify_caption(prompt); !issues.empty()) {
+            std::string all;
+            for (const auto& i : issues)
+                all += (all.empty() ? "" : "; ") + i;
+            return fail(400, std::format("prompt: the JSON caption does not fit {}'s schema (caption_check false to "
+                                         "use it as it is): {}", model.name, all),
+                        "invalid_request_error");
+        }
+    bool snapback = true;
+    if (body.contains("snapback") && !body["snapback"].is_null()) {
+        if (!body["snapback"].is_boolean())
+            return fail(400, "snapback must be true or false", "invalid_request_error");
+        if (!image::Engine::restores_edits(model.family))
+            return fail(400, std::format("snapback: {} does not restore an edit's pixels", model.name),
+                        "invalid_request_error");
+        snapback = body["snapback"].get_boolean();
     }
     image::Loras loras = model.loras;
     if (body.contains("loras") && !body["loras"].is_null()) {
@@ -599,6 +637,8 @@ void ImageServer::Impl::images(const httplib::Request& req, httplib::Response& r
             r.control = {color_map, depth_map, color_end, depth_end};
             r.references = references;
             r.min_area = min_area;
+            r.snapback = snapback;
+            r.caption_check = caption_check;
             auto last = std::chrono::steady_clock::now();
             const auto t0 = last;
             r.progress = [&](uint32_t step, uint32_t steps) {

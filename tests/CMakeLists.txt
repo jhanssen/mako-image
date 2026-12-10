@@ -62,11 +62,31 @@ foreach(m dit pipeline edit steps)
     set_tests_properties(h3_image_pruned_${m} PROPERTIES LABELS image SKIP_RETURN_CODE 77)
 endforeach()
 
+# Ideogram 4.6 against the release's own code (MAKO_IDEOGRAM_REF, tools/dump_ideogram_ref.py).
+add_executable(ideogram_ref_test ideogram_ref_test.cpp)
+target_link_libraries(ideogram_ref_test PRIVATE mako_imagegen mako_text glaze_headers)
+foreach(m tokens schedule text dit pipeline refs edit resize snapback size)
+    add_test(NAME ideogram_${m} COMMAND ideogram_ref_test "${MAKO_IDEOGRAM}" "${MAKO_IDEOGRAM_REF}" ${m})
+    set_tests_properties(ideogram_${m} PROPERTIES LABELS image SKIP_RETURN_CODE 77)
+endforeach()
+
 # ESRGAN upscalers against PyTorch's outputs (MAKO_ESRGAN_REF, a directory a model; the models in MAKO_UPSCALERS).
 add_executable(esrgan_test esrgan_test.cpp)
 target_link_libraries(esrgan_test PRIVATE mako_imagegen glaze_headers)
 add_test(NAME esrgan COMMAND esrgan_test "${MAKO_UPSCALERS}" "${MAKO_ESRGAN_REF}")
 set_tests_properties(esrgan PROPERTIES LABELS image SKIP_RETURN_CODE 77)
+
+# Ideogram 4.6's caption check against the release's verifier (tools/gen_ideogram_captions.py).
+add_executable(caption_test caption_test.cpp)
+target_link_libraries(caption_test PRIVATE mako_imagegen glaze_headers)
+add_test(NAME ideogram_caption COMMAND caption_test "${CMAKE_CURRENT_SOURCE_DIR}/data/ideogram_captions.json")
+set_tests_properties(ideogram_caption PROPERTIES LABELS cpu)
+
+# Pictures decoded with their transparency dropped, against PIL's RGB (tools/gen_rgb_decode.py).
+add_executable(decode_test decode_test.cpp)
+target_link_libraries(decode_test PRIVATE mako_imagegen glaze_headers)
+add_test(NAME decode_rgb COMMAND decode_test "${CMAKE_CURRENT_SOURCE_DIR}/data/rgb_decode")
+set_tests_properties(decode_rgb PROPERTIES LABELS cpu)
 
 # The HTTP server's checks and errors, without a model.
 add_executable(image_server_test image_server_test.cpp)

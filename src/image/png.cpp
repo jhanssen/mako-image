@@ -109,6 +109,8 @@ std::vector<uint8_t> with_provenance(std::vector<uint8_t> png, const Provenance&
         params += std::format(", Canvas: {}x{}", p.canvas->first, p.canvas->second);
     if (p.references)
         params += std::format(", References: {}", p.references);
+    if (p.snapback)
+        params += ", Snapback: on";
     if (p.upscale)
         params += std::format(", Hires upscale: {:g}, Hires upscaler: {}", p.upscale->scale, p.upscale->model);
     std::string loras;
@@ -126,7 +128,7 @@ std::vector<uint8_t> with_provenance(std::vector<uint8_t> png, const Provenance&
         skip += std::format("{}{}", skip.empty() ? "" : ",", b);
     const std::string json = std::format(
         "{{\"prompt\":{},\"negative_prompt\":{},\"model\":{},\"steps\":{},\"guidance\":{:g},\"sampler\":{},"
-        "\"seed\":{},\"width\":{},\"height\":{},\"loras\":[{}]{}{}{}{}{}{}{}}}",
+        "\"seed\":{},\"width\":{},\"height\":{},\"loras\":[{}]{}{}{}{}{}{}{}{}}}",
         json_string(p.prompt), p.negative ? json_string(*p.negative) : "null", json_string(p.model), p.steps,
         p.guidance, json_string(p.sampler), p.seed, p.width, p.height, loras,
         skip.empty() ? "" : std::format(",\"skip_blocks\":[{}]", skip),
@@ -135,6 +137,7 @@ std::vector<uint8_t> with_provenance(std::vector<uint8_t> png, const Provenance&
         p.depth_end ? std::format(",\"control_depth_end\":{:g}", *p.depth_end) : "",
         p.canvas ? std::format(",\"canvas\":\"{}x{}\"", p.canvas->first, p.canvas->second) : "",
         p.references ? std::format(",\"references\":{}", p.references) : "",
+        p.snapback ? ",\"snapback\":true" : "",
         p.upscale ? std::format(",\"upscale\":{{\"model\":{},\"scale\":{:g}}}", json_string(p.upscale->model),
                                 p.upscale->scale)
                   : "");
@@ -249,6 +252,70 @@ std::vector<float> decode_image(std::span<const uint8_t> data, uint32_t width, u
     return out;
 }
 
+std::vector<float> decode_image_rgb(std::span<const uint8_t> data)
+{
+    Cf<CFDataRef> d(CFDataCreate(nullptr, data.data(), CFIndex(data.size())));
+    Cf<CGImageSourceRef> src(CGImageSourceCreateWithData(d.ref, nullptr));
+    if (!src.ref || CGImageSourceGetCount(src.ref) < 1)
+        throw std::runtime_error("not an image ImageIO reads");
+    int32_t orientation = 1;
+    {
+        Cf<CFDictionaryRef> props(CGImageSourceCopyPropertiesAtIndex(src.ref, 0, nullptr));
+        if (props.ref)
+            if (auto n = CFNumberRef(CFDictionaryGetValue(props.ref, kCGImagePropertyOrientation)))
+                CFNumberGetValue(n, kCFNumberSInt32Type, &orientation);
+    }
+    // The decoded pixels as stored, where they are 8-bit RGB or grey with alpha unassociated (or none) in memory order.
+    if (orientation == 1) {
+        Cf<CGImageRef> img(CGImageSourceCreateImageAtIndex(src.ref, 0, nullptr));
+        if (!img.ref)
+            throw std::runtime_error("ImageIO could not decode the image");
+        const size_t w = CGImageGetWidth(img.ref), h = CGImageGetHeight(img.ref), bpp = CGImageGetBitsPerPixel(img.ref);
+        const CGImageAlphaInfo alpha = CGImageGetAlphaInfo(img.ref);
+        const uint32_t order = CGImageGetBitmapInfo(img.ref) & kCGBitmapByteOrderMask;
+        const auto model = CGColorSpaceGetModel(CGImageGetColorSpace(img.ref));
+        const bool gray = model == kCGColorSpaceModelMonochrome;
+        const size_t channels = gray ? 1 : 3; // grey: its one value in each of R, G and B
+        const bool none = alpha == kCGImageAlphaNone && bpp == 8 * channels;
+        const bool last = alpha == kCGImageAlphaLast || alpha == kCGImageAlphaNoneSkipLast || none;
+        const bool first = alpha == kCGImageAlphaFirst || alpha == kCGImageAlphaNoneSkipFirst;
+        const bool sized = none || bpp == 8 * (channels + 1);
+        if (w <= 16384 && h <= 16384 && (gray || model == kCGColorSpaceModelRGB) &&
+            CGImageGetBitsPerComponent(img.ref) == 8 && sized && (last || first) &&
+            (order == kCGBitmapByteOrderDefault || (!gray && order == kCGBitmapByteOrder32Big))) {
+            Cf<CFDataRef> raw(CGDataProviderCopyData(CGImageGetDataProvider(img.ref)));
+            const size_t row = CGImageGetBytesPerRow(img.ref), step = bpp / 8, c0 = first ? 1 : 0;
+            if (raw.ref && size_t(CFDataGetLength(raw.ref)) >= row * (h - 1) + w * step) {
+                const uint8_t* p = CFDataGetBytePtr(raw.ref);
+                std::vector<float> out(w * h * 4, 1.0f);
+                for (size_t y = 0; y < h; ++y)
+                    for (size_t x = 0; x < w; ++x)
+                        for (size_t c = 0; c < 3; ++c)
+                            out[(y * w + x) * 4 + c] = p[y * row + x * step + c0 + (gray ? 0 : c)] / 127.5f - 1.0f;
+                return out;
+            }
+        }
+    }
+    // Otherwise drawn (oriented) without a background and divided by its alpha: a fully transparent pixel's colour
+    // is lost there (black).
+    const auto img = oriented(data);
+    const size_t w = CGImageGetWidth(img.ref), h = CGImageGetHeight(img.ref);
+    std::vector<uint8_t> px(w * h * 4);
+    Cf<CGColorSpaceRef> cs(CGColorSpaceCreateWithName(kCGColorSpaceSRGB));
+    Cf<CGContextRef> ctx(CGBitmapContextCreate(px.data(), w, h, 8, w * 4, cs.ref,
+                                               CGBitmapInfo(kCGImageAlphaPremultipliedLast)));
+    if (!ctx.ref)
+        throw std::runtime_error("decode_image_rgb: no bitmap context");
+    CGContextDrawImage(ctx.ref, CGRectMake(0, 0, double(w), double(h)), img.ref);
+    std::vector<float> out(px.size(), 1.0f);
+    for (size_t p = 0; p < w * h; ++p) {
+        const float a = px[p * 4 + 3];
+        for (size_t c = 0; c < 3; ++c)
+            out[p * 4 + c] = (a > 0 ? std::min(255.0f, std::round(px[p * 4 + c] * 255.0f / a)) : 0.0f) / 127.5f - 1.0f;
+    }
+    return out;
+}
+
 namespace {
 
 // One output position's taps along a source axis: the first source index and the weights (summing to 1).
@@ -257,11 +324,11 @@ struct Taps {
     std::vector<float> w;
 };
 
-// Lanczos (3 lobes) taps of each of `dst` output positions over `src` source ones, the filter widened by the ratio
-// when shrinking.
-std::vector<Taps> lanczos_taps(uint32_t src, uint32_t dst)
+// Lanczos (3 lobes) or bicubic (a = -0.5) taps of each of `dst` output positions over `src` source ones, the filter
+// widened by the ratio when shrinking.
+std::vector<Taps> resample_taps(uint32_t src, uint32_t dst, bool bicubic)
 {
-    const double scale = double(src) / dst, widen = std::max(scale, 1.0), support = 3.0 * widen;
+    const double scale = double(src) / dst, widen = std::max(scale, 1.0), support = (bicubic ? 2.0 : 3.0) * widen;
     std::vector<Taps> out(dst);
     for (uint32_t o = 0; o < dst; ++o) {
         const double centre = (o + 0.5) * scale;
@@ -274,7 +341,11 @@ std::vector<Taps> lanczos_taps(uint32_t src, uint32_t dst)
         for (int i = i0; i < i1; ++i) {
             const double x = (i + 0.5 - centre) / widen;
             double v = 0;
-            if (x == 0)
+            if (bicubic) {
+                constexpr double a = -0.5;
+                const double ax = std::abs(x);
+                v = ax < 1 ? ((a + 2) * ax - (a + 3)) * ax * ax + 1 : ax < 2 ? (((ax - 5) * ax + 8) * ax - 4) * a : 0;
+            } else if (x == 0)
                 v = 1;
             else if (std::abs(x) < 3)
                 v = 3 * std::sin(std::numbers::pi * x) * std::sin(std::numbers::pi * x / 3) /
@@ -297,15 +368,19 @@ void over_rows(uint32_t rows, const std::function<void(uint32_t, uint32_t)>& f)
         threads.emplace_back([&, t] { f(rows * t / n, rows * (t + 1) / n); });
 }
 
-} // namespace
-
-std::vector<float> resize_image(std::span<const float> rgba, uint32_t w, uint32_t h, uint32_t W, uint32_t H)
+// Across, then down; levels8: each pass's values rounded to the 8-bit levels of [-1, 1], as an 8-bit image keeps
+// them.
+std::vector<float> resample(std::span<const float> rgba, uint32_t w, uint32_t h, uint32_t W, uint32_t H, bool bicubic,
+                            bool levels8)
 {
     if (rgba.size() != uint64_t(w) * h * 4)
         throw std::runtime_error("resize_image: the image must be RGBA [h][w][4]");
     if (!W || !H)
         throw std::runtime_error("resize_image: the size must be at least 1x1");
-    const auto xs = lanczos_taps(w, W), ys = lanczos_taps(h, H);
+    auto level = [&](float v) {
+        return levels8 ? std::round(std::clamp((v + 1.0f) * 127.5f, 0.0f, 255.0f)) / 127.5f - 1.0f : v;
+    };
+    const auto xs = resample_taps(w, W, bicubic), ys = resample_taps(h, H, bicubic);
     std::vector<float> mid(uint64_t(W) * h * 4); // resampled across
     over_rows(h, [&](uint32_t y0, uint32_t y1) {
         for (uint32_t y = y0; y < y1; ++y)
@@ -316,7 +391,7 @@ std::vector<float> resize_image(std::span<const float> rgba, uint32_t w, uint32_
                     for (uint32_t ch = 0; ch < 4; ++ch)
                         acc[ch] += t.w[i] * rgba[(uint64_t(y) * w + t.i0 + i) * 4 + ch];
                 for (uint32_t ch = 0; ch < 4; ++ch)
-                    mid[(uint64_t(y) * W + x) * 4 + ch] = acc[ch];
+                    mid[(uint64_t(y) * W + x) * 4 + ch] = level(acc[ch]);
             }
     });
     std::vector<float> out(uint64_t(W) * H * 4); // then down
@@ -329,11 +404,23 @@ std::vector<float> resize_image(std::span<const float> rgba, uint32_t w, uint32_
                     for (uint32_t ch = 0; ch < 4; ++ch)
                         acc[ch] += t.w[i] * mid[(uint64_t(t.i0 + i) * W + x) * 4 + ch];
                 for (uint32_t ch = 0; ch < 4; ++ch)
-                    out[(uint64_t(y) * W + x) * 4 + ch] = acc[ch];
+                    out[(uint64_t(y) * W + x) * 4 + ch] = level(acc[ch]);
             }
         }
     });
     return out;
+}
+
+} // namespace
+
+std::vector<float> resize_image(std::span<const float> rgba, uint32_t w, uint32_t h, uint32_t W, uint32_t H)
+{
+    return resample(rgba, w, h, W, H, false, false);
+}
+
+std::vector<float> resize_bicubic(std::span<const float> rgba, uint32_t w, uint32_t h, uint32_t W, uint32_t H)
+{
+    return resample(rgba, w, h, W, H, true, true);
 }
 
 std::pair<uint32_t, uint32_t> start_size(uint32_t w, uint32_t h)

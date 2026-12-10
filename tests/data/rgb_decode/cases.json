@@ -1,0 +1,27 @@
+[
+ {
+  "file": "rgba.png",
+  "width": 40,
+  "height": 24
+ },
+ {
+  "file": "palette.png",
+  "width": 40,
+  "height": 24
+ },
+ {
+  "file": "gray_alpha.png",
+  "width": 40,
+  "height": 24
+ },
+ {
+  "file": "rgba_webp.webp",
+  "width": 40,
+  "height": 24
+ },
+ {
+  "file": "rgb.png",
+  "width": 40,
+  "height": 24
+ }
+]

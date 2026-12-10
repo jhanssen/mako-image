@@ -23,12 +23,20 @@ std::pair<uint32_t, uint32_t> image_size(std::span<const uint8_t> data);
 // The image scaled to cover width x height and centred (the overhang cut off), transparency over white: RGBA
 // [height][width][4] in [-1, 1].
 std::vector<float> decode_image(std::span<const uint8_t> data, uint32_t width, uint32_t height);
+// An image file at its own size (its orientation applied) with its colours as stored, the alpha channel dropped
+// rather than composited: a transparent pixel keeps the colour the file has under it, as image libraries convert
+// RGBA to RGB (where ImageIO decodes to 8-bit RGB or grey with unassociated alpha; otherwise the colours divided by their
+// alpha, a fully transparent pixel black). RGBA [h][w][4] in [-1, 1], alpha 1.
+std::vector<float> decode_image_rgb(std::span<const uint8_t> data);
 // The size to render an image of w x h pixels to start from when none is asked for: its own, scaled down to 1024x1024
 // pixels' area when larger, in multiples of 32 (at least 256 a side).
 std::pair<uint32_t, uint32_t> start_size(uint32_t w, uint32_t h);
 // RGBA [h][w][4] resampled to [H][W][4] with a 3-lobe Lanczos filter (widened by the ratio when shrinking, as
 // image libraries do), every channel the same way.
 std::vector<float> resize_image(std::span<const float> rgba, uint32_t w, uint32_t h, uint32_t W, uint32_t H);
+// The same with a bicubic filter (a = -0.5), each pass's values rounded to 8-bit levels: as image libraries resize an
+// 8-bit image with their bicubic filter (to within their fixed-point weights).
+std::vector<float> resize_bicubic(std::span<const float> rgba, uint32_t w, uint32_t h, uint32_t W, uint32_t H);
 
 // How an image was made, for the PNG's text chunks.
 struct Provenance {
@@ -43,6 +51,7 @@ struct Provenance {
     std::optional<float> color_end, depth_end; // control maps given: the share of the steps each steered
     std::optional<std::pair<uint32_t, uint32_t>> canvas; // generated at this size, then resized
     uint32_t references = 0;                             // reference images in the sequence
+    bool snapback = false; // an edit's unchanged pixels restored from its first reference
     // Upscaled afterwards: the model's name and the size's multiple.
     struct Upscale {
         std::string model;

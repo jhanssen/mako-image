@@ -1,0 +1,189 @@
+[
+ {
+  "prompt": "a plain prompt { with a brace later",
+  "warnings": []
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": []
+ },
+ {
+  "prompt": "  \n{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": []
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A business card.\", \"style_description\": {\"aesthetics\": \"minimal\", \"lighting\": \"even\", \"medium\": \"graphic_design\", \"art_style\": \"flat vector\"}, \"compositional_deconstruction\": {\"background\": \"Off-white.\", \"elements\": []}}",
+  "warnings": []
+ },
+ {
+  "prompt": "{\"instruction_caption\": {\"high_level_instruction\": \"Recolor the coat green.\", \"content_change_instructions\": [{\"type\": \"recolor\", \"desc\": \"The coat becomes deep green.\"}], \"content_that_stay_the_same\": [{\"type\": \"subject\", \"desc\": \"The woman's face and pose.\"}], \"style_change_instructions\": [], \"style_that_stay_the_same\": [{\"type\": \"style\", \"desc\": \"The photographic look.\"}]}}",
+  "warnings": []
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"lighting\": \"golden hour backlighting\", \"aesthetics\": \"serene, warm, golden hour\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\"}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "style_description: key order is ('lighting', 'aesthetics', 'photo', 'medium'), expected ('aesthetics', 'lighting', 'photo', 'medium')"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"], \"art_style\": \"x\"}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "style_description: contains both 'photo' and 'art_style'; expected exactly one"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "style_description: expected one of 'photo' (for photo captions) or 'art_style' (for non-photo captions)"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"], \"extra\": \"x\"}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "style_description: unknown keys ['extra'] (not in schema)",
+   "style_description: keys ['extra'] are not allowed in this context"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}, \"mood\": \"calm\"}",
+  "warnings": [
+   "root: unknown keys ['mood'] (not in schema)"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}}",
+  "warnings": [
+   "root: 'compositional_deconstruction' must exist"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": 3, \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "high_level_description: expected a string, got int"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "compositional_deconstruction: 'background' must exist"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": {\"a\": 1}}}",
+  "warnings": [
+   "compositional_deconstruction.elements: expected a list"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [1.5, 2, 3, 4], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "elements[0].bbox: all values must be int"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [700, 400, 300, 1200], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "elements[0].bbox: values must be in [0, 1000], got [700, 400, 300, 1200]",
+   "elements[0].bbox: ymin (700) > ymax (300)"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [true, 0, 5, 5], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": []
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [1, 2, 3], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "elements[0].bbox: expected [ymin, xmin, ymax, xmax]"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#ffffff\", \"#12345\", 7]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "elements[0].color_palette[0]: '#ffffff' is not a valid #RRGGBB hex color",
+   "elements[0].color_palette[1]: '#12345' is not a valid #RRGGBB hex color",
+   "elements[0].color_palette[2]: '7' is not a valid #RRGGBB hex color"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\", \"#000000\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "style_description.color_palette: too many colors (17), expected at most 16"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"shape\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "elements[1]: 'type' must be one of frozenset({'obj', 'text'})"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "elements[1]: key order is ('type', 'bbox', 'desc'), expected ('type', 'bbox', 'text', 'desc')"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"]}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}, \"not a dict\"]}}",
+  "warnings": [
+   "elements[2]: expected a dict"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"A lone sailboat on calm water at sunset.\", \"style_description\": {\"aesthetics\": \"serene, warm, golden hour\", \"lighting\": \"golden hour backlighting\", \"photo\": \"wide angle, f/8\", \"medium\": \"photograph\", \"color_palette\": [\"#FF6B35\", \"#F7C59F\", \"#004E89\"]}, \"compositional_deconstruction\": {\"background\": \"A calm ocean, sky washed in orange.\", \"elements\": [{\"type\": \"obj\", \"bbox\": [300, 400, 700, 600], \"desc\": \"A sailboat.\", \"color_palette\": [\"#FFFFFF\"], \"weight\": 2}, {\"type\": \"text\", \"bbox\": [50, 100, 150, 900], \"text\": \"SUNSET\", \"desc\": \"Bold white title.\"}]}}",
+  "warnings": [
+   "elements[0]: unknown keys ['weight'] (not in schema)",
+   "elements[0]: keys ['weight'] are not allowed in this context"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"x\", \"compositional_deconstruction\": {\"elements\": [], \"background\": \"b\"}}",
+  "warnings": [
+   "compositional_deconstruction: key order is ('elements', 'background'), expected ('background', 'elements')"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"x\", \"high_level_description\": 5, \"compositional_deconstruction\": {\"background\": \"b\", \"elements\": []}}",
+  "warnings": [
+   "high_level_description: expected a string, got int"
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"caf\\u00e9\", \"compositional_deconstruction\": {\"background\": \"b\", \"elements\": []}}",
+  "warnings": [
+   "raw text: found 1 non-ASCII unicode escape(s) (e.g. \\u00e9) and no literal non-ASCII characters. This usually means the file was saved with ensure_ascii=True; please re-save with json.dump(..., ensure_ascii=False) so non-ASCII characters are stored as literal UTF-8. Note: this is a warning, not an error, because the escapes could have been written intentionally — we cannot tell from the file alone."
+  ]
+ },
+ {
+  "prompt": "{\"high_level_description\": \"caf\\u00e9 café\", \"compositional_deconstruction\": {\"background\": \"b\", \"elements\": []}}",
+  "warnings": []
+ },
+ {
+  "prompt": "{\"high_level_description\": \"x\", ",
+  "warnings": [
+   "invalid JSON: Expecting property name enclosed in double quotes: line 1 column 33 (char 32)"
+  ]
+ },
+ {
+  "prompt": "[1, 2]",
+  "warnings": []
+ },
+ {
+  "prompt": "{\"instruction_caption\": {\"high_level_instruction\": \"x\"}}",
+  "warnings": [
+   "instruction_caption: keys ['content_change_instructions', 'content_that_stay_the_same', 'style_change_instructions', 'style_that_stay_the_same'] must exist"
+  ]
+ },
+ {
+  "prompt": "{\"instruction_caption\": {\"high_level_instruction\": 1, \"content_change_instructions\": [{\"desc\": \"a\", \"type\": \"b\"}, {\"type\": 1, \"desc\": \"d\"}, \"x\", {\"type\": \"t\"}], \"content_that_stay_the_same\": {}, \"style_change_instructions\": [], \"style_that_stay_the_same\": []}, \"other\": 1}",
+  "warnings": [
+   "root: unknown keys ['other'] (not in schema)",
+   "instruction_caption.high_level_instruction: expected a string, got int",
+   "instruction_caption.content_change_instructions[0]: key order is ('desc', 'type'), expected ('type', 'desc')",
+   "instruction_caption.content_change_instructions[1].type: expected a string, got int",
+   "instruction_caption.content_change_instructions[2]: expected a dict",
+   "instruction_caption.content_change_instructions[3]: keys ['desc'] must exist",
+   "instruction_caption.content_that_stay_the_same: expected a list"
+  ]
+ }
+]

@@ -183,6 +183,11 @@ what it is good at, how its prompts should be written and how long it takes, and
   the user asks or the material changes (a photograph after anime illustrations).
 - Write the prompt the way the chosen model's `prompting` notes say (prose, tags, prompt weights, layouts), on top
   of "Writing the prompt".
+- A model whose notes give a JSON caption (Ideogram 4.6) takes the caption as its prompt: one JSON object with the
+  keys in the order the notes give, as one shell argument in single quotes. "Writing the prompt" applies inside it:
+  each subject is one element with its block as the `desc`, the setting goes in `background`, the medium and
+  arrangement in `high_level_description`. The server refuses a caption that breaks the schema and says what is
+  wrong; fix that and render again.
 - Rendering with another model than the loaded one first loads it (a few seconds more).
 
 ## LoRAs

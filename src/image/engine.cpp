@@ -3,6 +3,7 @@
 #include "image/anima.hpp"
 #include "image/er_sde.hpp"
 #include "image/h3_image.hpp"
+#include "image/ideogram.hpp"
 
 #include "log/log.hpp"
 #include "gguf/read_pool.hpp"
@@ -167,6 +168,7 @@ std::string Engine::family(const std::string& dir)
                : cls == "Krea2Pipeline"     ? "Krea 2"
                : cls == "MOSSImagePipeline" ? "MOSS-Image"
                : cls == "MiniMaxH3ImagePipeline" ? "MiniMax-H3-Image"
+               : cls == "Ideogram46Pipeline"     ? "Ideogram 4.6"
                                                   : "";
     } catch (const std::exception&) {
         return "";
@@ -191,6 +193,8 @@ std::unique_ptr<Engine> Engine::open(const std::string& dir, mtl::Context& ctx, 
         return std::make_unique<MossImage>(dir, ctx, opts);
     if (cls == "MiniMaxH3ImagePipeline")
         return std::make_unique<H3Image>(dir, ctx, opts);
+    if (cls == "Ideogram46Pipeline")
+        return std::make_unique<Ideogram>(dir, ctx, opts);
     if (!opts.adapter.empty())
         throw std::runtime_error(std::format("{}: adapters are for MOSS-Image", dir));
     if (!opts.control.empty())
@@ -323,6 +327,15 @@ void Engine::load_vae_ldm(const std::string& file, const std::string& prefix, fl
     lat_std_.assign(lat_, 1.0f / scale);
 }
 
+void Engine::set_latent_stats(std::vector<float> mean, std::vector<float> sd)
+{
+    if (mean.size() != lat_ || sd.size() != lat_)
+        throw std::logic_error(std::format("latent statistics: {} means and {} deviations, not {}", mean.size(),
+                                           sd.size(), lat_));
+    lat_mean_ = std::move(mean);
+    lat_std_ = std::move(sd);
+}
+
 std::vector<float> Engine::encode_text(std::span<const int32_t> ids, uint32_t drop, std::span<const uint32_t> taps,
                                        bool normed)
 {
@@ -373,15 +386,18 @@ std::vector<float> Engine::sigmas(uint32_t steps, uint32_t tokens, std::optional
 
 std::vector<float> Engine::generate(const Request& r)
 {
-    if (r.width % 32 || r.height % 32 || !r.width || !r.height)
-        throw std::runtime_error("width and height must be multiples of 32");
+    if (!r.width || !r.height)
+        throw std::runtime_error("width and height must be at least 1");
     const auto [cw, ch] = canvas(r.width, r.height, r.min_area);
-    if (cw % 32 || ch % 32 || !cw || !ch)
+    if (cw % 32 || ch % 32 || !cw || !ch) {
+        if (cw == r.width && ch == r.height)
+            throw std::runtime_error("width and height must be multiples of 32");
         throw std::logic_error("the canvas must be multiples of 32");
+    }
     const uint32_t h = ch / 16, w = cw / 16, N = h * w;
-    // Generated on a larger canvas: resampled to the size asked for.
+    // Generated on another canvas: resampled to the size asked for.
     auto sized = [&](std::vector<float> img) {
-        return cw == r.width && ch == r.height ? img : resize_image(img, cw, ch, r.width, r.height);
+        return cw == r.width && ch == r.height ? img : resize_output(std::move(img), cw, ch, r.width, r.height);
     };
     const DataSpace* ds = data_space();
     if (ds && r.sampler)
@@ -434,7 +450,7 @@ std::vector<float> Engine::generate(const Request& r)
             if (r.progress)
                 r.progress(i + 1, steps);
         }
-        return sized(decode(x0, h, w));
+        return finish_image(r, sized(decode(x0, h, w)));
     }
     auto sig = sigmas(r.steps ? r.steps : default_steps(), N, r.terminal);
     if (!r.image.empty()) {
@@ -511,7 +527,7 @@ std::vector<float> Engine::generate(const Request& r)
         if (r.progress)
             r.progress(i + 1, steps);
     }
-    return sized(decode(x, h, w));
+    return finish_image(r, sized(decode(x, h, w)));
 }
 
 void Engine::set_control(std::vector<float>, std::vector<float>)
@@ -525,6 +541,11 @@ void Engine::set_references(const Request& r)
 {
     if (!r.references.empty())
         throw std::runtime_error(std::format("{}: takes no reference images", name()));
+}
+
+std::vector<float> Engine::resize_output(std::vector<float> rgba, uint32_t w, uint32_t h, uint32_t W, uint32_t H)
+{
+    return resize_image(rgba, w, h, W, H);
 }
 
 std::pair<uint32_t, uint32_t> Engine::canvas(uint32_t width, uint32_t height, std::optional<uint32_t>) const
@@ -554,6 +575,7 @@ Provenance Engine::provenance(const Request& r) const
     if (const auto c = canvas(r.width, r.height, r.min_area); c.first != r.width || c.second != r.height)
         p.canvas = c;
     p.references = uint32_t(r.references.size());
+    p.snapback = snaps_back(r);
     if (!r.image.empty()) {
         // The share of the steps run, which the strength rounds to.
         const uint32_t all = uint32_t(sigmas(p.steps, (r.width / 16) * (r.height / 16), r.terminal).size() - 1);

@@ -73,18 +73,29 @@ public:
     static bool takes_control(const std::string& family) { return family == "MOSS-Image"; }
     // Whether a family samples on its own schedule only: Euler, no guidance, no terminal stretch (the step count
     // is free: MiniMax-H3-Image's distilled grid is interpolated to it).
-    static bool fixed_schedule(const std::string& family) { return family == "MiniMax-H3-Image"; }
+    static bool fixed_schedule(const std::string& family)
+    {
+        return family == "MiniMax-H3-Image" || family == "Ideogram 4.6";
+    }
     // Whether a family generates on a canvas of at least Request::min_area pixels and resizes to the size asked.
     static bool generates_on_canvas(const std::string& family) { return family == "MiniMax-H3-Image"; }
     // Whether a family takes reference images (Request::references).
     static bool takes_references(const std::string& family)
     {
-        return family == "MiniMax-H3-Image" || family == "Qwen-Image 2.1";
+        return family == "MiniMax-H3-Image" || family == "Qwen-Image 2.1" || family == "Ideogram 4.6";
     }
+    // Whether a family's edits default to their first reference's size (any size; generated on it snapped to the
+    // family's grid and resampled to it) and take their references with the alpha channel dropped rather than
+    // composited (decode_image_rgb), as its pipeline reads them.
+    static bool edits_at_reference_size(const std::string& family) { return family == "Ideogram 4.6"; }
+    // Whether a family checks JSON prompts against its caption schema (Request::caption_check).
+    static bool checks_captions(const std::string& family) { return family == "Ideogram 4.6"; }
+    // Whether a family restores an edit's unchanged pixels from its first reference (Request::snapback).
+    static bool restores_edits(const std::string& family) { return family == "Ideogram 4.6"; }
     // The largest image a family makes, in pixels.
     static uint64_t max_pixels(const std::string& family)
     {
-        return family == "MiniMax-H3-Image" ? 6272ull * 2688 : 2048ull * 2048;
+        return family == "MiniMax-H3-Image" ? 6272ull * 2688 : family == "Ideogram 4.6" ? 4096ull * 4096 : 2048ull * 2048;
     }
 
     virtual ~Engine() = default;
@@ -112,7 +123,8 @@ public:
 
     struct Request {
         std::string prompt;
-        uint32_t width = 1024, height = 1024; // multiples of 32
+        // Multiples of 32, unless the family generates on its own canvas and resamples (canvas()).
+        uint32_t width = 1024, height = 1024;
         uint32_t steps = 0;                   // 0: the model's default
         uint64_t seed = 0;
         std::span<const float> noise; // instead of the seed's: [h * w][latent_width()]
@@ -149,6 +161,12 @@ public:
         // The smallest canvas, in pixels, a model that generates larger than asked uses (unset: the model's; 0:
         // the size asked for).
         std::optional<uint32_t> min_area;
+        // An edit at its first reference's size: restore the pixels it did not change from that reference (families
+        // that do so: snaps_back()).
+        bool snapback = true;
+        // A JSON prompt the family checks against its caption schema (checks_captions()): refused when it does not
+        // fit; false: the problems logged and the prompt used as it is.
+        bool caption_check = true;
         std::function<void(uint32_t step, uint32_t steps)> progress;
     };
     // Image to image: the first of `steps` steps to run at `strength` (the share run, rounded to whole steps; below 1
@@ -159,6 +177,9 @@ public:
     // What generate() makes of r (its steps, guidance and negative prompt in effect), for the image's metadata; the
     // caller adds the model's name and LoRAs.
     Provenance provenance(const Request& r) const;
+
+    // Whether generate() restores the unchanged pixels of r's edit from its first reference.
+    virtual bool snaps_back(const Request&) const { return false; }
 
     // The transformer's text input for a prompt.
     virtual std::vector<float> prompt_embeddings(const std::string& prompt) = 0;
@@ -210,6 +231,10 @@ protected:
     // The reference images of the next generation: none by default; a family that takes them keeps them for its
     // prompt_embeddings() and begin().
     virtual void set_references(const Request& r);
+    // The image generated on the canvas, w x h, resampled to the size asked for, W x H (by default Lanczos).
+    virtual std::vector<float> resize_output(std::vector<float> rgba, uint32_t w, uint32_t h, uint32_t W, uint32_t H);
+    // The image generate() made, as it returns it: RGBA [height][width][4] in [-1, 1] (by default, unchanged).
+    virtual std::vector<float> finish_image(const Request&, std::vector<float> rgba) { return rgba; }
     // The canvas an image of width x height is generated on: the size itself, unless the model generates larger
     // and resizes.
     virtual std::pair<uint32_t, uint32_t> canvas(uint32_t width, uint32_t height,
@@ -232,6 +257,8 @@ protected:
     // The VAE (4 latent channels, 8x) under `prefix` in a single-file checkpoint, in the original layout's names;
     // a token packs a 2x2 patch, the latents scaled by `scale`.
     void load_vae_ldm(const std::string& file, const std::string& prefix, float scale);
+    // Each token latent value's mean and deviation (latent_width() each), in place of the VAE's.
+    void set_latent_stats(std::vector<float> mean, std::vector<float> sd);
 
     using ConvRuntime::load_conv;
 

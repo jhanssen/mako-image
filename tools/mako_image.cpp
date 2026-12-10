@@ -1,4 +1,5 @@
-// Text to image with Qwen-Image 2.1, Krea 2, MOSS-Image, Anima or SDXL from their original files.
+// Text to image with Qwen-Image 2.1, Krea 2, MOSS-Image, MiniMax-H3-Image, Ideogram 4.6, Anima or SDXL from their
+// original files.
 //   mako_image <model dir> <prompt> [-o out.png] [--width N] [--height N] [--steps N] [--seed N] [--count N] [--rgb]
 //              [--lora FILE[:SCALE] ...] [--terminal F] [--text-encoder DIR] [--transformer PATH] [--adapter DIR]
 //              [--negative TEXT] [--guidance F] [--sampler NAME] [--skip-blocks LIST] [--image FILE] [--strength F]
@@ -19,7 +20,10 @@
 // --control: a MOSS-Image control adapter; --color-map (a flat colour per subject) and --depth-map (near white) steer
 // the layout, each for the first --color-end / --depth-end share of the steps (default 1).
 // --reference: a reference image (repeatable; models that take them), <Picture 1>, <Picture 2>, ... in the prompt's
-//              order (MiniMax-H3-Image), <image1>, <image2>, ... (Qwen-Image 2.1).
+//              order (MiniMax-H3-Image), <image1>, <image2>, ... (Qwen-Image 2.1), image 1, image 2, ... (Ideogram 4.6).
+// --no-snapback: an Ideogram 4.6 edit at its first reference's size as generated (by default the pixels it did not
+// change are restored from the reference). --no-caption-check: an Ideogram 4.6 JSON prompt that does not fit the
+// caption schema is used as it is (by default it is refused).
 // --min-area: the smallest canvas, in pixels, a model that generates larger than asked uses (MiniMax-H3-Image:
 // 4194304, 2048x2048; 0: the size asked for). --vae: another file of the VAE's weights.
 // --upscale: an ESRGAN upscaler (tools/esrgan_to_safetensors.py) run on each image afterwards, to SCALE times the
@@ -84,11 +88,11 @@ int main(int argc, char** argv)
     std::vector<std::string> references;
     std::optional<uint32_t> min_area;
     float upscale = 0;
-    bool rgb = false;
+    bool rgb = false, snapback = true, caption_check = true;
     mako::app::Cli cli("mako_image", "<model dir> <prompt>", 2, 2);
     cli.option("-o", "FILE", "the PNG to write (default image.png)", out)
-        .option("--width", "N", "pixels, a multiple of 32 (default 1024)", width)
-        .option("--height", "N", "pixels, a multiple of 32 (default 1024)", height)
+        .option("--width", "N", "pixels, a multiple of 32 (default 1024; Ideogram 4.6 edits: the first reference's)", width)
+        .option("--height", "N", "pixels, a multiple of 32 (default 1024; Ideogram 4.6 edits: the first reference's)", height)
         .option("--steps", "N", "denoising steps (default: the model's)", steps)
         .option("--seed", "N", "the starting noise's seed (default 0)", seed)
         .option("--count", "N", "images, seeds counting up from --seed, out-N.png after the first (default 1)", count)
@@ -99,8 +103,14 @@ int main(int argc, char** argv)
         .option("--transformer", "PATH", "another file or directory of the transformer's weights", transformer)
         .option("--adapter", "DIR", "a MOSS-Image data-space distillation adapter's directory", adapter)
         .option("--vae", "PATH", "another file of the VAE's weights", vae)
-        .option("--reference", "FILE", "a reference image (repeatable; MiniMax-H3-Image, Qwen-Image 2.1)",
+        .option("--reference", "FILE", "a reference image (repeatable; MiniMax-H3-Image, Qwen-Image 2.1, Ideogram 4.6)",
                 [&](const std::string& v) { references.push_back(v); })
+        .flag("--snapback", "an edit at its first reference's size keeps the pixels it did not change (Ideogram 4.6; "
+                            "default on)",
+              snapback)
+        .flag("--caption-check", "refuse a JSON prompt that does not fit the caption schema (Ideogram 4.6; default on; "
+                                 "off: warn and use it)",
+              caption_check)
         .option("--min-area", "N", "the smallest canvas in pixels (MiniMax-H3-Image; default the model's, 0 none)",
                 [&](const std::string& v) { min_area = mako::app::Cli::parse<uint32_t>(v); })
         .option("--negative", "TEXT", "what the image should not be (guidance: two passes a step)",
@@ -190,6 +200,15 @@ int main(int argc, char** argv)
                 std::tie(width, height) = mako::image::start_size(w, h);
             }
         }
+        const bool at_reference = mako::image::Engine::edits_at_reference_size(mako::image::Engine::family(pos[0]));
+        // Without --width and --height, an edit of such a model at its first reference's size.
+        if (!width && !height && at_reference && !references.empty()) {
+            std::ifstream f(references[0], std::ios::binary);
+            const std::vector<uint8_t> b{std::istreambuf_iterator<char>(f), {}};
+            if (b.empty())
+                throw std::runtime_error("cannot read " + references[0]);
+            std::tie(width, height) = mako::image::image_size(b);
+        }
         width = width ? width : 1024;
         height = height ? height : 1024;
         if (!image.empty())
@@ -213,7 +232,7 @@ int main(int argc, char** argv)
             if (b.empty())
                 throw std::runtime_error("cannot read " + path);
             const auto [w, h] = mako::image::image_size(b);
-            ref_rgba.push_back(mako::image::decode_image(b, w, h));
+            ref_rgba.push_back(at_reference ? mako::image::decode_image_rgb(b) : mako::image::decode_image(b, w, h));
             refs.push_back({w, h, ref_rgba.back()});
         }
         for (uint32_t n = 0; n < count; ++n) {
@@ -233,6 +252,8 @@ int main(int argc, char** argv)
             r.control = {cmap, dmap, color_end, depth_end};
             r.references = refs;
             r.min_area = min_area;
+            r.snapback = snapback;
+            r.caption_check = caption_check;
             auto t_step = Clock::now();
             r.progress = [&](uint32_t i, uint32_t total) {
                 mako::log::info("step {} of {}: {:.0f} ms, thermal {}", i, total, ms_since(t_step),

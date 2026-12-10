@@ -228,10 +228,40 @@ kernel void krea_final_mod(device const float* temb [[buffer(0)]], device const 
     out[n + i] = temb[i] + table[n + i];
 }
 
+// Ideogram 4.6's per-block scales from the blocks' modulation m [blocks][4][n] (scale, gate of the attention, then of
+// the FFN) and their norms' weights w [blocks][4][n] (pre and post norm of each): s = (w0 (1 + m0), w1 tanh(m1),
+// w2 (1 + m2), w3 tanh(m3)). Grid (n, 4, blocks).
+kernel void ideo_mod(device const float* m [[buffer(0)]], device const float* w [[buffer(1)]],
+                     device float* s [[buffer(2)]], constant uint& n [[buffer(3)]],
+                     uint3 gid [[thread_position_in_grid]])
+{
+    if (gid.x >= n)
+        return;
+    const uint64_t i = (uint64_t(gid.z) * 4 + gid.y) * n + gid.x;
+    s[i] = w[i] * ((gid.y & 1) ? precise::tanh(m[i]) : 1.0f + m[i]);
+}
+
 struct RmsAffineArgs {
     uint n;
     float eps;
 };
+
+// add 0: y = x / rms(x) * s; add 1: y += x / rms(x) * s (s: [n]); one threadgroup per row.
+kernel void rms_scale(device const float* x [[buffer(0)]], device const float* s [[buffer(1)]],
+                      device float* y [[buffer(2)]], constant RmsAffineArgs& a [[buffer(3)]],
+                      constant uint& add [[buffer(4)]], uint row [[threadgroup_position_in_grid]],
+                      uint tid [[thread_position_in_threadgroup]])
+{
+    threadgroup float scratch[TG / 32];
+    device const float* xr = x + uint64_t(row) * a.n;
+    device float* yr = y + uint64_t(row) * a.n;
+    float v = 0.0f;
+    for (uint i = tid; i < a.n; i += TG)
+        v += xr[i] * xr[i];
+    const float inv = rsqrt(tg_sum(v, scratch, tid) / float(a.n) + a.eps);
+    for (uint i = tid; i < a.n; i += TG)
+        yr[i] = (add ? yr[i] : 0.0f) + xr[i] * inv * s[i];
+}
 
 // y = x / rms(x) * s + b over each row (s, b: [n]); one threadgroup per row.
 kernel void rms_affine(device const float* x [[buffer(0)]], device const float* s [[buffer(1)]],
