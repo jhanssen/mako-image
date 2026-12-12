@@ -190,7 +190,8 @@ what it is good at, how its prompts should be written and how long it takes, and
   wrong; fix that and render again. When its notes offer a magic prompt (`--magic-prompt`), the model can write the
   caption itself from a plain prompt instead (about 40 s more); the notes say when to use it. The caption it wrote is
   printed: keep it to re-render or adjust without expanding again. When the caption leaves out details the prompt
-  asked for, `--magic-prompt-lora caption` writes the first draft with the plain text model, which keeps them.
+  asked for, use `--magic-prompt-lora caption` in place of `--magic-prompt` (it turns the magic prompt on): the first
+  draft is then written by the plain text model, which keeps them.
 - Rendering with another model than the loaded one first loads it (a few seconds more).
 
 ## LoRAs
@@ -269,6 +270,11 @@ uses unless told otherwise, at the scale shown.
   it was trained, then resizes to the size asked for; its best work is 4 to 16 megapixels, e.g. 4096x4096,
   4736x3552, 5472x3072 asked for directly). `--min-area 0` renders at the size itself: a 512x512 draft in seconds,
   rougher. Larger canvases take longer (about 4 s a step at 2048x2048, 6 steps).
+- `--magic-prompt` (a model whose notes offer it; text to image, no `--reference`): the model expands a plain prompt
+  into its JSON caption first and prints it (see "Models"). `--magic-prompt-lora both|caption|none`
+  turns it on too and picks which of its two calls use the model's expander LoRA: `both` is the same as
+  `--magic-prompt` alone; `caption` writes the first draft without it, keeping details the prompt asked for;
+  `none` gives short captions. The value is a separate word (`--magic-prompt-lora caption`).
 - `--upscale NAME[:SCALE]`: after the render, the server's ESRGAN upscaler NAME (`scripts/upscalers.sh` lists them,
   with what each multiplies a side by and what it is for) enlarges the image to SCALE times the size (default: the
   upscaler's own, 4 for most; less is resampled down from its output). Use it when the user asks for a larger or
