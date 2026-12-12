@@ -299,7 +299,8 @@ void Ideogram::set_references(const Request& r)
     }
 }
 
-std::string Ideogram::expand_prompt(const std::string& prompt, uint32_t width, uint32_t height, uint64_t seed)
+std::string Ideogram::expand_prompt(const std::string& prompt, uint32_t width, uint32_t height, uint64_t seed,
+                                    MagicLora lora)
 {
     if (const auto i = prompt.find_first_not_of(" \t\r\n"); i != std::string::npos && prompt[i] == '{')
         return prompt;
@@ -316,7 +317,7 @@ std::string Ideogram::expand_prompt(const std::string& prompt, uint32_t width, u
     }
     // The longest response the release allows.
     constexpr uint32_t kMaxNew = 4096;
-    auto call = [&](const std::string& system, const std::string& user) {
+    auto call = [&](const std::string& system, const std::string& user, bool adapter) {
         const auto ids = tok_->encode(magic::chat(system, user), true);
         std::mt19937_64 rng(seed);
         bool ended = false;
@@ -332,7 +333,7 @@ std::string Ideogram::expand_prompt(const std::string& prompt, uint32_t width, u
                 ended = std::ranges::contains(sampling_.eos, t);
                 return ended ? -1 : t;
             },
-            true, models::QwenText::kMaxDraft);
+            adapter, models::QwenText::kMaxDraft);
         if (!ended)
             throw std::runtime_error(std::format("magic prompt: the response ran past {} tokens", kMaxNew));
         const double pre = std::chrono::duration<double>(t1 - t0).count();
@@ -346,8 +347,9 @@ std::string Ideogram::expand_prompt(const std::string& prompt, uint32_t width, u
         return tok_->decode(out, false);
     };
     const std::string ar = magic::aspect_ratio(width, height);
-    const std::string brief = magic::parse_brief(call(system_.brief, magic::user_turn(ar, prompt)));
-    return magic::parse_caption(call(system_.caption, magic::user_turn(ar, brief)));
+    const std::string brief =
+        magic::parse_brief(call(system_.brief, magic::user_turn(ar, prompt), lora == MagicLora::both));
+    return magic::parse_caption(call(system_.caption, magic::user_turn(ar, brief), lora != MagicLora::none));
 }
 
 std::vector<float> Ideogram::prompt_embeddings(const std::string& prompt)

@@ -26,6 +26,8 @@
 // caption schema is used as it is (by default it is refused).
 // --magic-prompt: a plain prompt expanded into Ideogram 4.6's JSON caption first, by its text encoder with the
 // release's LoRA (text to image; a JSON prompt is used as it is); --caption-only prints the caption and stops.
+// --magic-prompt-lora: which of its two calls use that LoRA: both (default), caption (the brief by the plain text
+// model, which keeps details the LoRA's brief leaves out) or none.
 // --min-area: the smallest canvas, in pixels, a model that generates larger than asked uses (MiniMax-H3-Image:
 // 4194304, 2048x2048; 0: the size asked for). --vae: another file of the VAE's weights.
 // --upscale: an ESRGAN upscaler (tools/esrgan_to_safetensors.py) run on each image afterwards, to SCALE times the
@@ -92,6 +94,7 @@ int main(int argc, char** argv)
     std::optional<uint32_t> min_area;
     float upscale = 0;
     bool rgb = false, snapback = true, caption_check = true, magic_prompt = false, caption_only = false;
+    std::optional<mako::image::MagicLora> magic_lora;
     mako::app::Cli cli("mako_image", "<model dir> <prompt>", 2, 2);
     cli.option("-o", "FILE", "the PNG to write (default image.png)", out)
         .option("--width", "N", "pixels, a multiple of 32 (default 1024; Ideogram 4.6 edits: the first reference's)", width)
@@ -117,6 +120,13 @@ int main(int argc, char** argv)
         .flag("--magic-prompt", "expand a plain prompt into the JSON caption first (Ideogram 4.6, text to image)",
               magic_prompt)
         .flag("--caption-only", "with --magic-prompt: print the caption, make no image", caption_only)
+        .option("--magic-prompt-lora", "both|caption|none",
+                "with --magic-prompt: the calls that use the expander's LoRA (default both)",
+                [&](const std::string& v) {
+                    magic_lora = mako::image::parse_magic_lora(v);
+                    if (!magic_lora)
+                        throw std::runtime_error("--magic-prompt-lora takes both, caption or none");
+                })
         .option("--min-area", "N", "the smallest canvas in pixels (MiniMax-H3-Image; default the model's, 0 none)",
                 [&](const std::string& v) { min_area = mako::app::Cli::parse<uint32_t>(v); })
         .option("--negative", "TEXT", "what the image should not be (guidance: two passes a step)",
@@ -245,11 +255,14 @@ int main(int argc, char** argv)
         std::optional<std::string> expanded_from;
         if (caption_only && !magic_prompt)
             throw std::runtime_error("--caption-only needs --magic-prompt");
+        if (magic_lora && !magic_prompt)
+            throw std::runtime_error("--magic-prompt-lora needs --magic-prompt");
         if (magic_prompt) {
             if (!references.empty())
                 throw std::runtime_error("--magic-prompt: text to image only, not with --reference");
             const auto t = Clock::now();
-            prompt = engine.expand_prompt(pos[1], width, height, seed);
+            prompt = engine.expand_prompt(pos[1], width, height, seed,
+                                         magic_lora.value_or(mako::image::MagicLora::both));
             if (prompt != pos[1])
                 expanded_from = pos[1];
             mako::log::info("magic prompt in {:.1f} s", ms_since(t) / 1e3);
@@ -306,6 +319,7 @@ int main(int argc, char** argv)
             mako::image::Provenance prov = engine.provenance(r);
             prov.model = std::filesystem::path(pos[0]).lexically_normal().filename().string();
             prov.magic_prompt = expanded_from;
+            prov.magic_lora = mako::image::magic_lora_name(magic_lora.value_or(mako::image::MagicLora::both));
             for (const auto& l : loras)
                 prov.loras.push_back({std::filesystem::path(l.path).stem().string(), l.scale, l.merge});
             if (up)

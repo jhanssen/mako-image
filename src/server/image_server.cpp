@@ -492,6 +492,17 @@ void ImageServer::Impl::images(const httplib::Request& req, httplib::Response& r
         if (magic_prompt && !references.empty())
             return fail(400, "magic_prompt: text to image only, not with references", "invalid_request_error");
     }
+    image::MagicLora magic_lora = image::MagicLora::both;
+    if (body.contains("magic_prompt_lora") && !body["magic_prompt_lora"].is_null()) {
+        const auto l = body["magic_prompt_lora"].is_string()
+                           ? image::parse_magic_lora(body["magic_prompt_lora"].get_string())
+                           : std::nullopt;
+        if (!l)
+            return fail(400, "magic_prompt_lora must be \"both\", \"caption\" or \"none\"", "invalid_request_error");
+        if (!magic_prompt)
+            return fail(400, "magic_prompt_lora: with magic_prompt only", "invalid_request_error");
+        magic_lora = *l;
+    }
     bool snapback = true;
     if (body.contains("snapback") && !body["snapback"].is_null()) {
         if (!body["snapback"].is_boolean())
@@ -634,7 +645,7 @@ void ImageServer::Impl::images(const httplib::Request& req, httplib::Response& r
         std::string caption = prompt;
         if (magic_prompt) {
             const auto t = std::chrono::steady_clock::now();
-            caption = engine->expand_prompt(prompt, width, height, seed0);
+            caption = engine->expand_prompt(prompt, width, height, seed0, magic_lora);
             log::info("{}: magic prompt in {:.1f} s", id,
                       std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count());
         }
@@ -682,8 +693,10 @@ void ImageServer::Impl::images(const httplib::Request& req, httplib::Response& r
                           up->model.name, std::chrono::duration<double>(std::chrono::steady_clock::now() - t_up).count());
             }
             auto bytes = image::encode_png(image::to_rgba8(img), out_w, out_h, false, jpeg);
-            if (expanded)
+            if (expanded) {
                 prov.magic_prompt = prompt;
+                prov.magic_lora = image::magic_lora_name(magic_lora);
+            }
             if (!jpeg) {
                 prov.model = model.name;
                 for (const auto& l : loras)

@@ -112,7 +112,8 @@ std::vector<uint8_t> with_provenance(std::vector<uint8_t> png, const Provenance&
     if (p.snapback)
         params += ", Snapback: on";
     if (p.magic_prompt)
-        params += ", Magic prompt: on";
+        params += p.magic_lora == "both" ? ", Magic prompt: on"
+                                         : std::format(", Magic prompt: on, Magic prompt LoRA: {}", p.magic_lora);
     if (p.upscale)
         params += std::format(", Hires upscale: {:g}, Hires upscaler: {}", p.upscale->scale, p.upscale->model);
     std::string loras;
@@ -130,7 +131,7 @@ std::vector<uint8_t> with_provenance(std::vector<uint8_t> png, const Provenance&
         skip += std::format("{}{}", skip.empty() ? "" : ",", b);
     const std::string json = std::format(
         "{{\"prompt\":{},\"negative_prompt\":{},\"model\":{},\"steps\":{},\"guidance\":{:g},\"sampler\":{},"
-        "\"seed\":{},\"width\":{},\"height\":{},\"loras\":[{}]{}{}{}{}{}{}{}{}{}}}",
+        "\"seed\":{},\"width\":{},\"height\":{},\"loras\":[{}]{}{}{}{}{}{}{}{}{}{}}}",
         json_string(p.prompt), p.negative ? json_string(*p.negative) : "null", json_string(p.model), p.steps,
         p.guidance, json_string(p.sampler), p.seed, p.width, p.height, loras,
         skip.empty() ? "" : std::format(",\"skip_blocks\":[{}]", skip),
@@ -141,6 +142,8 @@ std::vector<uint8_t> with_provenance(std::vector<uint8_t> png, const Provenance&
         p.references ? std::format(",\"references\":{}", p.references) : "",
         p.snapback ? ",\"snapback\":true" : "",
         p.magic_prompt ? std::format(",\"magic_prompt\":{}", json_string(*p.magic_prompt)) : "",
+        p.magic_prompt && p.magic_lora != "both" ? std::format(",\"magic_prompt_lora\":{}", json_string(p.magic_lora))
+                                                 : "",
         p.upscale ? std::format(",\"upscale\":{{\"model\":{},\"scale\":{:g}}}", json_string(p.upscale->model),
                                 p.upscale->scale)
                   : "");

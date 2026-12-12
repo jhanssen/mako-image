@@ -3,7 +3,8 @@
 #   render.sh [--model NAME] [--lora NAME[:SCALE][:merge|:unmerged]]... [--no-loras] [--steps N] [--negative TEXT]
 #             [--guidance F] [--sampler NAME] [--skip-blocks LIST] [--seed N] [--image FILE [--strength F]]
 #             [--color-map FILE] [--depth-map FILE] [--color-end F] [--depth-end F] [--reference FILE]...
-#             [--min-area N] [--no-snapback] [--no-caption-check] [--magic-prompt] [--upscale NAME[:SCALE]]
+#             [--min-area N] [--no-snapback] [--no-caption-check] [--magic-prompt] [--magic-prompt-lora MODE]
+#             [--upscale NAME[:SCALE]]
 #             WIDTHxHEIGHT|auto "prompt"
 #   render.sh [options] --layout DRAFT     (MOSS-Image: a layout draft, see layout.py, as a file, - for standard input or
 #                                           the JSON itself; the size comes from the draft)
@@ -26,7 +27,9 @@
 # without the pixels it did not change restored from the reference. --no-caption-check (Ideogram 4.6): a JSON prompt
 # that does not fit the caption schema is used as it is instead of refused. --magic-prompt (Ideogram 4.6, without
 # --reference): the server expands a plain prompt into the JSON caption first (about 40 s more; a JSON prompt
-# is used as it is) and the caption is printed to standard error. --upscale NAME
+# is used as it is) and the caption is printed to standard error; --magic-prompt-lora MODE (implies --magic-prompt):
+# which of its two calls use the expander's LoRA, both (default), caption (the brief by the plain text model, which
+# keeps details of the prompt that the LoRA's brief leaves out) or none. --upscale NAME
 # runs the server's ESRGAN upscaler NAME on the image (scripts/upscalers.sh lists them), to SCALE times the size
 # (default: the upscaler's own, 4 for most; the server resamples down from its output for less).
 # MAKO_IMAGE_URL (mako_image_serve; default http://127.0.0.1:8082/v1), MAKO_IMAGE_API_KEY (when the server wants
@@ -38,7 +41,7 @@ usage() {
     echo "                 [--negative TEXT] [--guidance F] [--sampler NAME] [--skip-blocks LIST] [--seed N]" >&2
     echo "                 [--image FILE [--strength F]] [--color-map FILE] [--depth-map FILE]" >&2
     echo "                 [--color-end F] [--depth-end F] [--reference FILE]... [--min-area N]" >&2
-    echo "                 [--no-snapback] [--no-caption-check] [--magic-prompt]" >&2
+    echo "                 [--no-snapback] [--no-caption-check] [--magic-prompt] [--magic-prompt-lora MODE]" >&2
     echo "                 [--upscale NAME[:SCALE]] WIDTHxHEIGHT|auto \"prompt\"" >&2
     echo "       render.sh [options] --layout DRAFT.json|-|'{...}'" >&2
     exit 2
@@ -65,6 +68,7 @@ min_area=
 snapback=
 caption_check=
 magic_prompt=
+magic_lora=
 while [ $# -gt 0 ]; do
     case $1 in
     --lora)
@@ -165,6 +169,12 @@ while [ $# -gt 0 ]; do
         magic_prompt=1
         shift
         ;;
+    --magic-prompt-lora)
+        [ $# -ge 2 ] || usage
+        magic_prompt=1
+        magic_lora=$2
+        shift 2
+        ;;
     --no-loras)
         loras="
 "
@@ -200,7 +210,7 @@ REQ=$req SIZE=$size PROMPT=$prompt LORAS=$loras STEPS=$steps MODEL=$model NEGATI
     SAMPLER=$sampler SKIP=$skip SKIP_SET=$skip_set SEED=$seed IMAGE=$image STRENGTH=$strength \
     COLOR_MAP=$color_map DEPTH_MAP=$depth_map COLOR_END=$color_end DEPTH_END=$depth_end UPSCALE=$upscale \
     REFERENCES=$references MIN_AREA=$min_area SNAPBACK=$snapback CAPTION_CHECK=$caption_check \
-    MAGIC_PROMPT=$magic_prompt python3 -c '
+    MAGIC_PROMPT=$magic_prompt MAGIC_LORA=$magic_lora python3 -c '
 import json, os, sys
 b = {"prompt": os.environ["PROMPT"], "size": os.environ["SIZE"], "n": 1, "response_format": "b64_json"}
 if os.environ["IMAGE"]:
@@ -237,6 +247,8 @@ if os.environ["CAPTION_CHECK"]:
     b["caption_check"] = False
 if os.environ["MAGIC_PROMPT"]:
     b["magic_prompt"] = True
+if os.environ["MAGIC_LORA"]:
+    b["magic_prompt_lora"] = os.environ["MAGIC_LORA"]
 if os.environ["MIN_AREA"]:
     if not os.environ["MIN_AREA"].isdigit():
         sys.exit("--min-area takes a whole number of pixels")

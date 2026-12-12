@@ -287,7 +287,23 @@ Engine::Engine(const Parts& parts, mtl::Context& ctx, const Options& opts)
 
 Engine::Engine(mtl::Context& ctx, const Options& opts) : models::ConvRuntime(ctx, opts.telemetry) {}
 
-std::string Engine::expand_prompt(const std::string&, uint32_t, uint32_t, uint64_t)
+std::optional<MagicLora> parse_magic_lora(std::string_view s)
+{
+    if (s == "both")
+        return MagicLora::both;
+    if (s == "caption")
+        return MagicLora::caption;
+    if (s == "none")
+        return MagicLora::none;
+    return std::nullopt;
+}
+
+std::string_view magic_lora_name(MagicLora l)
+{
+    return l == MagicLora::both ? "both" : l == MagicLora::caption ? "caption" : "none";
+}
+
+std::string Engine::expand_prompt(const std::string&, uint32_t, uint32_t, uint64_t, MagicLora)
 {
     throw std::runtime_error(std::format("{} has no magic prompt", name()));
 }

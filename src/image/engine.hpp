@@ -53,6 +53,12 @@ std::optional<Sampler> parse_sampler(std::string_view name);
 // The name parse_sampler() reads.
 const char* sampler_name(Sampler s);
 
+// Which calls of a magic prompt (expand_prompt()) use the expander's LoRA: both; the caption's only (the brief written
+// by the plain text model, which keeps details of the prompt that the LoRA's brief leaves out); or neither.
+enum class MagicLora { both, caption, none };
+std::optional<MagicLora> parse_magic_lora(std::string_view s);
+std::string_view magic_lora_name(MagicLora l);
+
 // An image model from its original files (a directory with model_index.json, text_encoder/, transformer/, vae/,
 // scheduler/): the parts the models share, the Qwen3-VL text encoder, the VAE decoder, the flow-matching schedule and
 // the denoising loop. QwenImage and Krea2 add their diffusion transformers; open() picks one from model_index.json.
@@ -226,7 +232,8 @@ public:
     const text::Tokenizer& tokenizer() const { return *tok_; }
     // A plain prompt expanded into the caption the model reads, for an image of width x height, sampled from `seed`;
     // a JSON prompt passes through. Throws for a family without one (has_magic_prompt()).
-    virtual std::string expand_prompt(const std::string& prompt, uint32_t width, uint32_t height, uint64_t seed);
+    virtual std::string expand_prompt(const std::string& prompt, uint32_t width, uint32_t height, uint64_t seed,
+                                      MagicLora lora = MagicLora::both);
     // The text encoder (throws when it is not loaded).
     models::QwenText& text_encoder();
 
