@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -319,16 +320,29 @@ std::string Ideogram::expand_prompt(const std::string& prompt, uint32_t width, u
         const auto ids = tok_->encode(magic::chat(system, user), true);
         std::mt19937_64 rng(seed);
         bool ended = false;
+        const uint64_t passes0 = text_encoder().verify_passes(), drafted0 = text_encoder().drafted();
+        const auto t0 = std::chrono::steady_clock::now();
+        auto t1 = t0;
         const auto out = text_encoder().generate(
             ids, kMaxNew,
-            [&](std::span<const float> logits) {
-                const int32_t t = magic::sample_token(logits, sampling_, rng);
+            [&](std::span<const float> logits, int32_t draft) {
+                if (t1 == t0)
+                    t1 = std::chrono::steady_clock::now();
+                const int32_t t = magic::sample_token(logits, sampling_, rng, draft);
                 ended = std::ranges::contains(sampling_.eos, t);
                 return ended ? -1 : t;
             },
-            true);
+            true, models::QwenText::kMaxDraft);
         if (!ended)
             throw std::runtime_error(std::format("magic prompt: the response ran past {} tokens", kMaxNew));
+        const double pre = std::chrono::duration<double>(t1 - t0).count();
+        const double dec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
+        const uint64_t passes = text_encoder().verify_passes() - passes0;
+        log::info("magic prompt: {} prompt tokens in {:.2f} s, {} tokens in {:.1f} s ({:.1f}/s; {} passes of {:.1f} ms, "
+                  "{:.2f} tokens and {:.2f} drafted a pass)",
+                  ids.size(), pre, out.size(), dec, out.size() / std::max(dec, 1e-9), passes,
+                  passes ? dec * 1e3 / passes : 0.0, passes ? double(out.size() - 1) / passes : 0.0,
+                  passes ? double(text_encoder().drafted() - drafted0) / passes : 0.0);
         return tok_->decode(out, false);
     };
     const std::string ar = magic::aspect_ratio(width, height);
@@ -640,7 +654,9 @@ Engine::LoraTarget Ideogram::lora_target(const std::string& module)
             return {&B.qkv, kDim, kDim};
         if (rest == "attention.to_v")
             return {&B.qkv, 2 * kDim, kDim};
-        if (rest == "attention.to_out.0")
+        if (rest == "attention.qkv") // the fused name: q, k, v rows
+            return {&B.qkv, 0, 3 * kDim};
+        if (rest == "attention.to_out.0" || rest == "attention.o")
             return {&B.o, 0, kDim};
         if (rest == "feed_forward.w1")
             return {&B.gate_up, 0, nff};

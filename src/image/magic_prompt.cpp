@@ -121,6 +121,30 @@ int32_t sample_token(std::span<const float> logits, const Sampling& s, std::mt19
     return c.back().first;
 }
 
+int32_t sample_token(std::span<const float> logits, const Sampling& s, std::mt19937_64& rng, int32_t draft)
+{
+    if (draft < 0 || !s.sample || s.temperature <= 0)
+        return sample_token(logits, s, rng);
+    auto c = candidates(logits, s);
+    double total = 0, wd = 0;
+    for (const auto& [t, w] : c) {
+        total += w;
+        if (t == draft)
+            wd = w;
+    }
+    if (std::uniform_real_distribution<double>(0.0, total)(rng) < wd)
+        return draft;
+    std::erase_if(c, [&](const auto& e) { return e.first == draft; });
+    total -= wd;
+    double u = std::uniform_real_distribution<double>(0.0, total)(rng);
+    for (const auto& [t, w] : c) {
+        if (u < w)
+            return t;
+        u -= w;
+    }
+    return c.back().first;
+}
+
 SystemPrompts read_system_prompts(const std::string& path)
 {
     const Value j = read_json(path);

@@ -22,6 +22,9 @@ Sampling read_sampling(const std::string& path);
 std::vector<std::pair<int32_t, double>> candidates(std::span<const float> logits, const Sampling& s);
 // A token drawn from candidates(), or the most likely one when not sampling.
 int32_t sample_token(std::span<const float> logits, const Sampling& s, std::mt19937_64& rng);
+// sample_token() checking a drafted token (draft >= 0): the draft with the probability sampling gives it, else a token
+// drawn from the others in proportion; what is returned is distributed as sample_token()'s.
+int32_t sample_token(std::span<const float> logits, const Sampling& s, std::mt19937_64& rng, int32_t draft);
 
 // The system prompts the adapter was trained with (system_prompts.json): text to image's brief and caption calls.
 struct SystemPrompts {

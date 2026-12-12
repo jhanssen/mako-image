@@ -231,7 +231,7 @@ int main(int argc, char** argv)
         const size_t vocab = size_t(mj["vocab"].get_number());
         uint32_t step = 0, same_top = 0;
         double worst = 0;
-        te.generate(ids, uint32_t(want.size()), [&](std::span<const float> got) -> int32_t {
+        te.generate(ids, uint32_t(want.size()), [&](std::span<const float> got, int32_t) -> int32_t {
             const std::span<const float> w(logits.data() + step * vocab, vocab);
             const Diff d = diff(got, w, vocab);
             worst = std::max(worst, d.rel);
@@ -242,10 +242,42 @@ int main(int argc, char** argv)
         check(step == want.size(), std::format("{} steps of {}", step, want.size()));
         check(worst < 0.02, std::format("logits: worst rel error {:.2e} over {} tokens", worst, step));
         check(same_top == step, std::format("the most likely token the reference's at {} of {}", same_top, step));
+        // The same with drafted tokens: the rows of a pass that checks them.
+        step = same_top = 0;
+        worst = 0;
+        const uint64_t drafted0 = te.drafted();
+        te.generate(ids, uint32_t(want.size()), [&](std::span<const float> got, int32_t) -> int32_t {
+            const std::span<const float> w(logits.data() + step * vocab, vocab);
+            worst = std::max(worst, diff(got, w, vocab).rel);
+            same_top += std::max_element(got.begin(), got.end()) - got.begin() ==
+                        std::max_element(w.begin(), w.end()) - w.begin();
+            return want[step++];
+        }, true, mako::models::QwenText::kMaxDraft);
+        check(step == want.size() && te.drafted() > drafted0,
+              std::format("drafted: {} steps of {}, {} tokens drafted", step, want.size(), te.drafted() - drafted0));
+        check(worst < 0.02, std::format("drafted: logits worst rel error {:.2e}", worst));
+        check(same_top == step, std::format("drafted: the most likely token the reference's at {} of {}", same_top, step));
+        // Greedy with and without drafts: the same tokens.
+        auto greedy = [&](uint32_t draft) {
+            return te.generate(ids, 160, [&](std::span<const float> got, int32_t) -> int32_t {
+                return int32_t(std::max_element(got.begin(), got.end()) - got.begin());
+            }, true, draft);
+        };
+        const uint64_t d0 = te.drafted(), p0 = te.verify_passes();
+        const auto g0 = greedy(0);
+        const uint64_t p1 = te.verify_passes();
+        const auto g3 = greedy(mako::models::QwenText::kMaxDraft);
+        size_t same = 0;
+        while (same < std::min(g0.size(), g3.size()) && g0[same] == g3[same])
+            ++same;
+        check(g0 == g3, std::format("greedy: drafted {} tokens, the same as undrafted for {} of {} ({} passes for {}, "
+                                    "{} drafted)",
+                                    g3.size(), same, g0.size(), te.verify_passes() - p1, p1 - p0,
+                                    te.drafted() - d0));
         // Without the adapter the logits are the plain model's.
         step = 0;
         double plain = 1;
-        te.generate(std::span(ids).first(ids.size()), 1, [&](std::span<const float> got) -> int32_t {
+        te.generate(std::span(ids).first(ids.size()), 1, [&](std::span<const float> got, int32_t) -> int32_t {
             plain = diff(got, std::span<const float>(logits.data(), vocab), vocab).rel;
             return -1;
         }, false);

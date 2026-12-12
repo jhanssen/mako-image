@@ -25,7 +25,7 @@
 # size itself, faster and rougher). --no-snapback (Ideogram 4.6): an edit at its reference's size as generated,
 # without the pixels it did not change restored from the reference. --no-caption-check (Ideogram 4.6): a JSON prompt
 # that does not fit the caption schema is used as it is instead of refused. --magic-prompt (Ideogram 4.6, without
-# --reference): the server expands a plain prompt into the JSON caption first (about two minutes more; a JSON prompt
+# --reference): the server expands a plain prompt into the JSON caption first (about 40 s more; a JSON prompt
 # is used as it is) and the caption is printed to standard error. --upscale NAME
 # runs the server's ESRGAN upscaler NAME on the image (scripts/upscalers.sh lists them), to SCALE times the size
 # (default: the upscaler's own, 4 for most; the server resamples down from its output for less).
